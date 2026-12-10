@@ -11,6 +11,7 @@ from fe_gradiva import generated_pdf as uploads
 @pytest.fixture
 def roots(tmp_path, monkeypatch):
     monkeypatch.setenv("FE_GENERATED_PDF_UPLOADS", "1")
+    monkeypatch.setattr(uploads, "fe_root_is_read_only", lambda _: True)
     fe = tmp_path / "FE"
     rw = tmp_path / "uploads"
     rw.mkdir()
@@ -137,3 +138,29 @@ def test_shared_subject_folder_must_be_directory(tmp_path, monkeypatch, pdf):
     response = shared_call(tmp_path, monkeypatch, pdf, "01_MAT")
     assert response["error"] == "not_configured"
     assert (generated / "01_MAT").read_text() == "obstoječa datoteka"
+
+
+@pytest.mark.parametrize("subject", sorted(uploads.COURSES))
+def test_writable_fe_without_output_mount_creates_folders(tmp_path, monkeypatch, pdf, subject):
+    monkeypatch.setenv("FE_GENERATED_PDF_UPLOADS", "1")
+    fe = tmp_path / "FE"
+    fe.mkdir()
+    original = fe / "izvirnik.pdf"
+    original.write_bytes(b"existing course material")
+    kwargs = dict(shared_output=tmp_path / "absent", output_root=tmp_path / "also-absent")
+    encoded = base64.b64encode(pdf).decode()
+    first = uploads.save_generated_pdf(subject, "ucni-list", encoded, fe, **kwargs)
+    retry = uploads.save_generated_pdf(subject, "isto", encoded, fe, **kwargs)
+    assert first["saved"] and retry["duplicate"]
+    assert first["path"] == retry["path"]
+    target = fe / first["path"]
+    assert target.parent == fe / uploads.SHARED_SUBDIR / subject
+    assert target.read_bytes() == pdf
+    assert original.read_bytes() == b"existing course material"
+
+
+def test_writable_fe_is_untouched_when_upload_disabled(tmp_path, monkeypatch, pdf):
+    monkeypatch.delenv("FE_GENERATED_PDF_UPLOADS", raising=False)
+    assert uploads.save_generated_pdf("01_MAT", "ucni-list", base64.b64encode(pdf).decode(),
+                                      tmp_path, shared_output=tmp_path / "absent")["error"] == "disabled"
+    assert not list(tmp_path.iterdir())

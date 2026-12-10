@@ -65,24 +65,36 @@ def _same_contents(fd: int, name: str, expected: bytes) -> bool:
 def _open_output(fe_root: Path, output_root: Path, shared_output: Path, subject: str):
     flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
     root = fe_root.resolve(strict=True)
+    visible = root / SHARED_SUBDIR
     try:
         box = os.open(shared_output, flags)
     except FileNotFoundError:
-        # Keep supported per-course mounts from 1.4.0 working.
-        relative = Path("1-semester") / subject / SUBDIR
-        visible = root / relative
-        if visible.resolve(strict=True) != visible:
-            raise OSError("Untrusted FE output path")
-        fd = os.open(output_root / subject, flags)
-        try:
-            if not os.path.samestat(os.fstat(fd), visible.stat(follow_symlinks=False)):
-                raise OSError("Output mount mismatch")
-        except BaseException:
-            os.close(fd)
-            raise
-        return fd, relative
+        # Simple Compose: when FE itself is explicitly writable, use a fixed
+        # directory there. Separate mounts remain supported for read-only FE.
+        if not fe_root_is_read_only(root):
+            root_fd = os.open(root, flags)
+            try:
+                try:
+                    os.mkdir(SHARED_SUBDIR, mode=0o750, dir_fd=root_fd)
+                except FileExistsError:
+                    pass
+                box = os.open(SHARED_SUBDIR, flags, dir_fd=root_fd)
+            finally:
+                os.close(root_fd)
+        else:
+            relative = Path("1-semester") / subject / SUBDIR
+            legacy_visible = root / relative
+            if legacy_visible.resolve(strict=True) != legacy_visible:
+                raise OSError("Untrusted FE output path")
+            fd = os.open(output_root / subject, flags)
+            try:
+                if not os.path.samestat(os.fstat(fd), legacy_visible.stat(follow_symlinks=False)):
+                    raise OSError("Output mount mismatch")
+            except BaseException:
+                os.close(fd)
+                raise
+            return fd, relative
     try:
-        visible = root / SHARED_SUBDIR
         if visible.resolve(strict=True) != visible or not os.path.samestat(
             os.fstat(box), visible.stat(follow_symlinks=False)
         ):
@@ -102,6 +114,14 @@ def _open_output(fe_root: Path, output_root: Path, shared_output: Path, subject:
     finally:
         os.close(box)
 
+
+def fe_root_is_read_only(root: Path) -> bool:
+    try:
+        return bool(os.statvfs(root).f_flag & os.ST_RDONLY)
+    except OSError:
+        return True
+
+
 def save_generated_pdf(
     subject: str, label: str, content_base64: str, fe_root: Path,
     *, output_root: Path = OUTPUT_ROOT, shared_output: Path = SHARED_OUTPUT,
@@ -119,7 +139,7 @@ def save_generated_pdf(
     try:
         directory_fd, rel = _open_output(fe_root, output_root, shared_output, subject)
     except (OSError, RuntimeError):
-        return _failure("not_configured", "Mapa za ustvarjene PDF-je ni pravilno priklopljena.")
+        return _failure("not_configured", "Mapa za ustvarjene PDF-je ni dostopna za zapis. Preveri priklop in pravice.")
     try:
         # Content-derived name makes retries idempotent, even if a label changes.
         suffix = f"-{hashlib.sha256(data).hexdigest()[:20]}.pdf"

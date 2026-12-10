@@ -28,12 +28,31 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/fe-root" "$RUNNER_TEMP/fe-index"
           docker run --rm -v "$RUNNER_TEMP/fe-root:/data/FE:ro" -v "$RUNNER_TEMP/fe-index:/var/lib/fe-index" fe-chatgpt:test python -c 'import fe_gradiva.server; print("MCP runtime import OK")'
+      - name: Verify PDF delivery with a single writable FE bind
+        run: |
+          mkdir -p "$RUNNER_TEMP/fe-direct" "$RUNNER_TEMP/fe-direct-index"
+          docker run --rm -i --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+            --tmpfs /tmp:size=256m -e FE_GENERATED_PDF_UPLOADS=1 \
+            -v "$RUNNER_TEMP/fe-direct:/data/FE:rw" \
+            -v "$RUNNER_TEMP/fe-direct-index:/var/lib/fe-index:rw" fe-chatgpt:test python - <<'PY'
+          from base64 import b64encode
+          from pathlib import Path
+          import pymupdf
+          from fe_gradiva.server import save_study_pdf, server_info
+
+          with pymupdf.open() as pdf:
+              pdf.new_page()
+              result = save_study_pdf("01_MAT", "testni-list", b64encode(pdf.tobytes()).decode())
+          assert server_info()["read_only_FE"] is False
+          assert result["saved"], result
+          assert (Path("/data/FE") / result["path"]).is_file(), result
+          PY
   docker:
     needs: test
     if: >-
       github.event_name == 'push' &&
       (startsWith(github.ref, 'refs/tags/v') ||
-       (github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release FE Gradiva 1.4.1'))
+       (github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release FE Gradiva 1.4.2'))
     permissions:
       contents: write
       packages: write
@@ -53,7 +72,7 @@ jobs:
           flavor: latest=false
           tags: |
             type=semver,pattern={{version}}
-            type=raw,value=1.4.1,enable=${{ github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release FE Gradiva 1.4.1' }}
+            type=raw,value=1.4.2,enable=${{ github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release FE Gradiva 1.4.2' }}
       - uses: docker/build-push-action@v6
         with:
           context: .
@@ -69,7 +88,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          docker buildx imagetools inspect ghcr.io/lukacek/fe-chatgpt:1.4.1
-          if ! gh release view v1.4.1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create v1.4.1 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "FE Gradiva 1.4.1" --notes "One opt-in read-write mount for generated study PDFs; course folders are created as needed. Existing FE files remain read-only. No automatic TrueNAS update."
+          docker buildx imagetools inspect ghcr.io/lukacek/fe-chatgpt:1.4.2
+          if ! gh release view v1.4.2 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create v1.4.2 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "FE Gradiva 1.4.2" --notes "Opt-in study PDF creation from an explicitly writable FE bind without a second mount. Dedicated output mounts are still supported. No automatic TrueNAS update."
           fi

@@ -15,7 +15,7 @@ from .dashboard import build_curriculum_dashboard
 from .render import render_page
 from .tool_errors import file_tool_errors
 from .study_errors import study_tool_errors
-from .generated_pdf import enabled as generated_pdf_enabled, save_generated_pdf
+from .generated_pdf import enabled as generated_pdf_enabled, fe_root_is_read_only, save_generated_pdf
 
 ROOT=StudyFiles(os.environ.get('FE_ROOT','/data/FE'))
 INDEX=Index(ROOT,os.environ.get('FE_INDEX','/var/lib/fe-index/fe-index.sqlite3'))
@@ -105,7 +105,7 @@ except ImportError:
 def server_info() -> dict:
     """Current FE server capabilities, current folder availability and version."""
     return {'name':'FE Gradiva','version':__version__,'folder_available':ROOT.root.is_dir(),
-            'read_only_FE':True,'generated_pdf_uploads_enabled':generated_pdf_enabled(),
+            'read_only_FE':fe_root_is_read_only(ROOT.root),'generated_pdf_uploads_enabled':generated_pdf_enabled(),
             'extensions':sorted(ALLOWED),'index':INDEX.stats()}
 
 
@@ -117,7 +117,7 @@ if generated_pdf_enabled():
         Subject must be 01_MAT, 02_FIZ_MiT, 03_PROG, or 04_ELE. Send the actual
         file bytes as standard Base64 (max 2 MiB PDF, 20 pages), not a URL,
         file path, file ID, or invented encoding. Label is a short lowercase
-        ASCII slug. Original files cannot be edited or deleted. Identical
+        ASCII slug. This tool does not overwrite or delete existing files. Identical
         content returns the same saved path. This is not a learning attempt.
         """
         result = save_generated_pdf(subject, label, content_base64, ROOT.root)

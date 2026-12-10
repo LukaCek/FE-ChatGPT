@@ -264,14 +264,20 @@ Primer po tem, ko je obseg dejansko potrjen:
 
 ### Opt-in generated study PDFs
 
-Keep the primary FE mount read-only. In 1.4.1, create one folder named
-`Ustvarjeni-PDF-ji` at the root of your FE folder. Add the environment setting
-and **one** bind mount from [the example](deploy/generated-pdf-uploads.example.yaml)
-to the existing fe-server. Do not edit the tunnel or change the original mount.
+With 1.4.2, set `FE_GENERATED_PDF_UPLOADS: '1'` and mount your FE folder
+at `/data/FE:rw`. No additional mount is needed. The first upload creates
+`Ustvarjeni-PDF-ji/<course>` inside FE. Keep the container's `read_only: true`
+setting; it does not make an explicitly writable bind mount read-only.
+
+The upload tool only adds validated PDFs to that fixed folder. However, the
+writable FE bind grants the container filesystem access to other FE files
+as host permissions allow. For filesystem isolation, keep FE read-only and
+use [the optional dedicated output mount](deploy/generated-pdf-uploads.example.yaml).
+Existing dedicated mounts continue to work.
 
 The service creates the selected course folder as needed, for example
 `Ustvarjeni-PDF-ji/01_MAT/`. The four current course identifiers are supported.
-Outside this dedicated directory, the original FE files remain read-only.
+The upload tool does not write outside this directory.
 A configured shared mount must resolve to that exact FE directory; a mismatched
 mount or symlink is rejected. Existing subject-specific mounts from 1.4.0
 remain supported if the shared mount is not configured. No files are moved.
@@ -282,5 +288,6 @@ the real, user-approved generated PDF bytes as standard Base64 (max 2 MiB,
 content return the existing file. If the client cannot transfer those bytes,
 keep providing a chat attachment rather than claiming the write succeeded.
 
-Disable by removing the opt-in environment variable and the write mount.
+Disable by removing the opt-in environment variable. To restore filesystem
+isolation, change the FE bind back to read-only and remove any unused write mount.
 Existing generated files remain accessible in the read-only FE view.
