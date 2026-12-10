@@ -261,3 +261,32 @@ Primer po tem, ko je obseg dejansko potrjen:
   razveljavitve in izvirni izpitni obsegi se ohranijo; povezava deluje
   tudi pri nadaljnjem beleženju pod starim imenom. Revizija je v zasebni
   tabeli `topic_merge_audit`.
+
+### Opt-in generated study PDFs
+
+The original FE mount stays read-only. This optional writer only adds files to
+`1-semester/<predmet>/Naloge/Ustvarjeni-PDF-ji/` for the four current courses:
+`01_MAT`, `02_FIZ_MiT`, `03_PROG`, and `04_ELE`. It cannot change or delete
+existing files, accept destination paths, or fetch remote URLs.
+
+When ready to roll out on a healthy test dataset, pre-create the four folders
+with normal Syncthing permissions. Copy the opt-in environment variable and
+the four narrowly scoped bind mounts from
+[the deployment example](deploy/generated-pdf-uploads.example.yaml) into the
+existing TrueNAS service. Do **not** make `/data/FE` writable or change the
+tunnel or its secrets. The service checks that the write alias and the
+reader's expected directory are the same filesystem object. If a folder is
+not configured correctly, saving to that course fails closed.
+
+After deploying and refreshing the FE Gradiva connection, use
+`save_study_pdf(subject, label, content_base64)` on a user-approved generated
+PDF (standard Base64 file bytes, max 2 MiB / 20 pages), not a Library ID.
+The caller needs access to the actual bytes and must not invent them; if the
+client cannot bridge the file bytes, keep delivering the PDF as an attachment.
+The result contains the relative FE path. Retries with identical content
+return that path and do not overwrite or create a copy. Success requests a
+background index scan; check the folder or open the returned path before
+claiming the document can be read through FE Gradiva.
+
+Disable by removing the opt-in environment variable and the four write mounts.
+Already generated files remain available from the read-only FE view.

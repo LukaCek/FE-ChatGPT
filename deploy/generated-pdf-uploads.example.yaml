@@ -1,0 +1,24 @@
+# Opt-in overlay; do not use on a live NAS until the mount and dataset are reviewed.
+# For TrueNAS Apps, copy only the environment setting and the four volumes into
+# the existing fe-server service. Keep the primary /data/FE mount read-only.
+services:
+  fe-server:
+    environment:
+      FE_GENERATED_PDF_UPLOADS: '1'
+    volumes:
+      - type: bind
+        source: /mnt/tank/sync/FE/1-semester/01_MAT/Naloge/Ustvarjeni-PDF-ji
+        target: /var/lib/fe-pdf-uploads/01_MAT
+        bind: {create_host_path: false}
+      - type: bind
+        source: /mnt/tank/sync/FE/1-semester/02_FIZ_MiT/Naloge/Ustvarjeni-PDF-ji
+        target: /var/lib/fe-pdf-uploads/02_FIZ_MiT
+        bind: {create_host_path: false}
+      - type: bind
+        source: /mnt/tank/sync/FE/1-semester/03_PROG/Naloge/Ustvarjeni-PDF-ji
+        target: /var/lib/fe-pdf-uploads/03_PROG
+        bind: {create_host_path: false}
+      - type: bind
+        source: /mnt/tank/sync/FE/1-semester/04_ELE/Naloge/Ustvarjeni-PDF-ji
+        target: /var/lib/fe-pdf-uploads/04_ELE
+        bind: {create_host_path: false}
