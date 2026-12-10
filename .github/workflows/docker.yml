@@ -31,6 +31,7 @@ jobs:
       - name: Verify PDF delivery with a single writable FE bind
         run: |
           mkdir -p "$RUNNER_TEMP/fe-direct" "$RUNNER_TEMP/fe-direct-index"
+          sudo chown 0:0 "$RUNNER_TEMP/fe-direct" "$RUNNER_TEMP/fe-direct-index"
           docker run --rm -i --read-only --cap-drop ALL --security-opt no-new-privileges:true \
             --tmpfs /tmp:size=256m -e FE_GENERATED_PDF_UPLOADS=1 \
             -v "$RUNNER_TEMP/fe-direct:/data/FE:rw" \

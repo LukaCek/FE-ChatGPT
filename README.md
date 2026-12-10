@@ -268,6 +268,7 @@ With 1.4.2, set `FE_GENERATED_PDF_UPLOADS: '1'` and mount your FE folder
 at `/data/FE:rw`. No additional mount is needed. The first upload creates
 `Ustvarjeni-PDF-ji/<course>` inside FE. Keep the container's `read_only: true`
 setting; it does not make an explicitly writable bind mount read-only.
+The NAS must also grant the container process permission to write there.
 
 The upload tool only adds validated PDFs to that fixed folder. However, the
 writable FE bind grants the container filesystem access to other FE files
