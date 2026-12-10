@@ -27,7 +27,7 @@ Private, read-only FE study-materials MCP server for TrueNAS SCALE 25.10. Syncth
    sudo test -s /mnt/tank/apps/fe-mcp/secrets/openai_api_key && echo 'Tunnel key OK'
    ```
 4. Copy [deploy/truenas-compose.yaml](deploy/truenas-compose.yaml) to **Apps → Installed → fe-gradiva-chatgpt → Edit**, replacing `tunnel_TVOJ_ID` with your already-created OpenAI tunnel ID. Preserve the secret **as a file**; never paste API keys into YAML/GitHub.
-5. `Save` to start `ghcr.io/lukacek/fe-chatgpt:1.3.1` (the workflow builds from `Dockerfile` on pushes to `main`). The GHCR package must be public for anonymous pull; if private, authenticate TrueNAS against GHCR before updating.
+5. `Save` to start `ghcr.io/lukacek/fe-chatgpt:1.3.1` (the workflow builds from `Dockerfile` during CI). The GHCR package must be public for anonymous pull; if private, authenticate TrueNAS against GHCR before updating.
 6. Verify `fe-server` shows healthy and `tunnel-client` shows Up. ChatGPT → Plugins → FE Gradiva → **Refresh** to discover the new tools.
 
    ```sh
@@ -54,7 +54,7 @@ pytest -q
 docker build -t fe-chatgpt:local .
 ```
 
-GitHub Actions checks Python tests and container build. On a successful push to main, it publishes the `1.3.1` and `latest` tags to `ghcr.io/lukacek/fe-chatgpt` using `GITHUB_TOKEN` with `packages: write`. No API secret is stored in the repository. When changing code after release, use a new immutable version tag rather than silently replacing 1.1.1.
+GitHub Actions checks Python tests and container build. Main and pull requests run the tests and verify the image without publishing. To publish an immutable version, push a new `vX.Y.Z` release tag; this updates the version tag, not `latest`. No API secret is stored in the repository. When changing code after release, use a new immutable version tag rather than silently replacing 1.1.1.
 
 ### Security
 
@@ -261,3 +261,32 @@ Primer po tem, ko je obseg dejansko potrjen:
   razveljavitve in izvirni izpitni obsegi se ohranijo; povezava deluje
   tudi pri nadaljnjem beleženju pod starim imenom. Revizija je v zasebni
   tabeli `topic_merge_audit`.
+
+### Opt-in generated study PDFs
+
+The original FE mount stays read-only. This optional writer only adds files to
+`1-semester/<predmet>/Naloge/Ustvarjeni-PDF-ji/` for the four current courses:
+`01_MAT`, `02_FIZ_MiT`, `03_PROG`, and `04_ELE`. It cannot change or delete
+existing files, accept destination paths, or fetch remote URLs.
+
+When ready to roll out on a healthy test dataset, pre-create the four folders
+with normal Syncthing permissions. Copy the opt-in environment variable and
+the four narrowly scoped bind mounts from
+[the deployment example](deploy/generated-pdf-uploads.example.yaml) into the
+existing TrueNAS service. Do **not** make `/data/FE` writable or change the
+tunnel or its secrets. The service checks that the write alias and the
+reader's expected directory are the same filesystem object. If a folder is
+not configured correctly, saving to that course fails closed.
+
+After deploying and refreshing the FE Gradiva connection, use
+`save_study_pdf(subject, label, content_base64)` on a user-approved generated
+PDF (standard Base64 file bytes, max 2 MiB / 20 pages), not a Library ID.
+The caller needs access to the actual bytes and must not invent them; if the
+client cannot bridge the file bytes, keep delivering the PDF as an attachment.
+The result contains the relative FE path. Retries with identical content
+return that path and do not overwrite or create a copy. Success requests a
+background index scan; check the folder or open the returned path before
+claiming the document can be read through FE Gradiva.
+
+Disable by removing the opt-in environment variable and the four write mounts.
+Already generated files remain available from the read-only FE view.

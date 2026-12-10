@@ -15,6 +15,7 @@ from .dashboard import build_curriculum_dashboard
 from .render import render_page
 from .tool_errors import file_tool_errors
 from .study_errors import study_tool_errors
+from .generated_pdf import enabled as generated_pdf_enabled, save_generated_pdf
 
 ROOT=StudyFiles(os.environ.get('FE_ROOT','/data/FE'))
 INDEX=Index(ROOT,os.environ.get('FE_INDEX','/var/lib/fe-index/fe-index.sqlite3'))
@@ -22,7 +23,7 @@ TRACKER=StudyTracker(os.environ.get('FE_STUDY_DB','/var/lib/fe-index/study-track
 CHANGE=threading.Event()
 INTERVAL=max(30,int(os.environ.get('FE_RESCAN_SECONDS','180')))
 mcp=MCPServer('FE Gradiva',version=__version__,instructions=(
-    'Read-only access to FE documents and handwritten notes. Always use index_status first '
+    'Read-only access to original FE documents and handwritten notes. Saving generated PDFs is a separate, optional tool. Always use index_status first '
     'when indexing seems incomplete. Search via search_files or find_study_context; use '
     'populated_pages to avoid hundreds of blank notebook pages. If a page is handwritten, '
     'call view_pdf_page and read its image. Pages without labels cannot be reliably full-text searched. '
@@ -104,7 +105,25 @@ except ImportError:
 def server_info() -> dict:
     """Current FE server capabilities, current folder availability and version."""
     return {'name':'FE Gradiva','version':__version__,'folder_available':ROOT.root.is_dir(),
-            'read_only_FE':True,'extensions':sorted(ALLOWED),'index':INDEX.stats()}
+            'read_only_FE':True,'generated_pdf_uploads_enabled':generated_pdf_enabled(),
+            'extensions':sorted(ALLOWED),'index':INDEX.stats()}
+
+
+if generated_pdf_enabled():
+    @mcp.tool()
+    def save_study_pdf(subject: str, label: str, content_base64: str) -> dict:
+        """Save an already generated study PDF, with the user's approval, to a dedicated course subfolder.
+
+        Subject must be 01_MAT, 02_FIZ_MiT, 03_PROG, or 04_ELE. Send the actual
+        file bytes as standard Base64 (max 2 MiB PDF, 20 pages), not a URL,
+        file path, file ID, or invented encoding. Label is a short lowercase
+        ASCII slug. Original files cannot be edited or deleted. Identical
+        content returns the same saved path. This is not a learning attempt.
+        """
+        result = save_generated_pdf(subject, label, content_base64, ROOT.root)
+        if result.get('ok'):
+            CHANGE.set()
+        return result
 
 @mcp.tool()
 def index_status() -> dict:
