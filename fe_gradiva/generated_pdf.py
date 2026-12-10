@@ -16,6 +16,8 @@ import pymupdf
 COURSES = frozenset({"01_MAT", "02_FIZ_MiT", "03_PROG", "04_ELE"})
 SUBDIR = Path("Naloge") / "Ustvarjeni-PDF-ji"
 OUTPUT_ROOT = Path("/var/lib/fe-pdf-uploads")
+SHARED_OUTPUT = Path("/var/lib/fe-generated-pdfs")
+SHARED_SUBDIR = Path("Ustvarjeni-PDF-ji")
 MAX_BYTES = 2 * 1024 * 1024
 MAX_PAGES = 20
 MAX_ENCODED = ((MAX_BYTES + 2) // 3) * 4
@@ -60,9 +62,49 @@ def _same_contents(fd: int, name: str, expected: bytes) -> bool:
         return stat.S_ISREG(os.fstat(stream.fileno()).st_mode) and stream.read(len(expected) + 1) == expected
 
 
+def _open_output(fe_root: Path, output_root: Path, shared_output: Path, subject: str):
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    root = fe_root.resolve(strict=True)
+    try:
+        box = os.open(shared_output, flags)
+    except FileNotFoundError:
+        # Keep supported per-course mounts from 1.4.0 working.
+        relative = Path("1-semester") / subject / SUBDIR
+        visible = root / relative
+        if visible.resolve(strict=True) != visible:
+            raise OSError("Untrusted FE output path")
+        fd = os.open(output_root / subject, flags)
+        try:
+            if not os.path.samestat(os.fstat(fd), visible.stat(follow_symlinks=False)):
+                raise OSError("Output mount mismatch")
+        except BaseException:
+            os.close(fd)
+            raise
+        return fd, relative
+    try:
+        visible = root / SHARED_SUBDIR
+        if visible.resolve(strict=True) != visible or not os.path.samestat(
+            os.fstat(box), visible.stat(follow_symlinks=False)
+        ):
+            raise OSError("Shared output mount mismatch")
+        try:
+            os.mkdir(subject, mode=0o750, dir_fd=box)
+        except FileExistsError:
+            pass
+        fd = os.open(subject, flags, dir_fd=box)
+        try:
+            if not os.path.samestat(os.fstat(fd), (visible / subject).stat(follow_symlinks=False)):
+                raise OSError("Shared course folder mismatch")
+        except BaseException:
+            os.close(fd)
+            raise
+        return fd, SHARED_SUBDIR / subject
+    finally:
+        os.close(box)
+
 def save_generated_pdf(
     subject: str, label: str, content_base64: str, fe_root: Path,
-    *, output_root: Path = OUTPUT_ROOT,
+    *, output_root: Path = OUTPUT_ROOT, shared_output: Path = SHARED_OUTPUT,
 ) -> dict:
     if not enabled():
         return _failure("disabled", "Shranjevanje učnih PDF-jev ni omogočeno.")
@@ -70,28 +112,15 @@ def save_generated_pdf(
         return _failure("invalid_subject", "Izberi enega od podprtih predmetov prvega semestra.")
     if not _SLUG.fullmatch(label):
         return _failure("invalid_label", "Ime naj ima do 64 malih ASCII črk, številk ali vezajev.")
-    rel = Path("1-semester") / subject / SUBDIR
-    alias = output_root / subject
     try:
-        # Only a real, pre-mounted directory at the exact intended FE destination
-        # can receive files. Do not follow symlinks or create any directories.
-        canonical_root = fe_root.resolve(strict=True)
-        visible = canonical_root / rel
-        if visible.resolve(strict=True) != visible:
-            return _failure("not_configured", "Podmapa predmeta ni pravilno priklopljena.")
-        directory_fd = os.open(alias, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        data, pages = _get_pdf(content_base64)
+    except ValueError as exc:
+        return _failure("invalid_pdf", str(exc))
+    try:
+        directory_fd, rel = _open_output(fe_root, output_root, shared_output, subject)
     except (OSError, RuntimeError):
-        return _failure("not_configured", "Podmapa predmeta ni pravilno priklopljena.")
+        return _failure("not_configured", "Mapa za ustvarjene PDF-je ni pravilno priklopljena.")
     try:
-        try:
-            if not os.path.samestat(os.fstat(directory_fd), visible.stat(follow_symlinks=False)):
-                return _failure("not_configured", "Zapis ni omejen na pravo podmapo predmeta.")
-        except OSError:
-            return _failure("not_configured", "Podmapa predmeta ni pravilno priklopljena.")
-        try:
-            data, pages = _get_pdf(content_base64)
-        except ValueError as exc:
-            return _failure("invalid_pdf", str(exc))
         # Content-derived name makes retries idempotent, even if a label changes.
         suffix = f"-{hashlib.sha256(data).hexdigest()[:20]}.pdf"
         name = f"{label}{suffix}"

@@ -112,7 +112,7 @@ def server_info() -> dict:
 if generated_pdf_enabled():
     @mcp.tool()
     def save_study_pdf(subject: str, label: str, content_base64: str) -> dict:
-        """Save an already generated study PDF, with the user's approval, to a dedicated course subfolder.
+        """Save an already generated study PDF, with the user's approval, to a dedicated generated-PDF course subfolder.
 
         Subject must be 01_MAT, 02_FIZ_MiT, 03_PROG, or 04_ELE. Send the actual
         file bytes as standard Base64 (max 2 MiB PDF, 20 pages), not a URL,

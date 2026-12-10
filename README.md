@@ -264,29 +264,23 @@ Primer po tem, ko je obseg dejansko potrjen:
 
 ### Opt-in generated study PDFs
 
-The original FE mount stays read-only. This optional writer only adds files to
-`1-semester/<predmet>/Naloge/Ustvarjeni-PDF-ji/` for the four current courses:
-`01_MAT`, `02_FIZ_MiT`, `03_PROG`, and `04_ELE`. It cannot change or delete
-existing files, accept destination paths, or fetch remote URLs.
+Keep the primary FE mount read-only. In 1.4.1, create one folder named
+`Ustvarjeni-PDF-ji` at the root of your FE folder. Add the environment setting
+and **one** bind mount from [the example](deploy/generated-pdf-uploads.example.yaml)
+to the existing fe-server. Do not edit the tunnel or change the original mount.
 
-When ready to roll out on a healthy test dataset, pre-create the four folders
-with normal Syncthing permissions. Copy the opt-in environment variable and
-the four narrowly scoped bind mounts from
-[the deployment example](deploy/generated-pdf-uploads.example.yaml) into the
-existing TrueNAS service. Do **not** make `/data/FE` writable or change the
-tunnel or its secrets. The service checks that the write alias and the
-reader's expected directory are the same filesystem object. If a folder is
-not configured correctly, saving to that course fails closed.
+The service creates the selected course folder as needed, for example
+`Ustvarjeni-PDF-ji/01_MAT/`. The four current course identifiers are supported.
+Outside this dedicated directory, the original FE files remain read-only.
+A configured shared mount must resolve to that exact FE directory; a mismatched
+mount or symlink is rejected. Existing subject-specific mounts from 1.4.0
+remain supported if the shared mount is not configured. No files are moved.
 
-After deploying and refreshing the FE Gradiva connection, use
-`save_study_pdf(subject, label, content_base64)` on a user-approved generated
-PDF (standard Base64 file bytes, max 2 MiB / 20 pages), not a Library ID.
-The caller needs access to the actual bytes and must not invent them; if the
-client cannot bridge the file bytes, keep delivering the PDF as an attachment.
-The result contains the relative FE path. Retries with identical content
-return that path and do not overwrite or create a copy. Success requests a
-background index scan; check the folder or open the returned path before
-claiming the document can be read through FE Gradiva.
+After deployment, refresh the FE Gradiva connection. `save_study_pdf` accepts
+the real, user-approved generated PDF bytes as standard Base64 (max 2 MiB,
+20 pages), not a URL, file path, or Library identifier. Retries with identical
+content return the existing file. If the client cannot transfer those bytes,
+keep providing a chat attachment rather than claiming the write succeeded.
 
-Disable by removing the opt-in environment variable and the four write mounts.
-Already generated files remain available from the read-only FE view.
+Disable by removing the opt-in environment variable and the write mount.
+Existing generated files remain accessible in the read-only FE view.

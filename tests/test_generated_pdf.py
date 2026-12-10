@@ -100,3 +100,40 @@ def test_existing_different_file_is_never_overwritten(roots, pdf, monkeypatch):
     name.write_bytes(b"existing file")
     assert call(roots, pdf)["error"] == "conflict"
     assert name.read_bytes() == b"existing file"
+
+
+def shared_call(tmp_path, monkeypatch, pdf, subject, *, matching=True):
+    monkeypatch.setenv("FE_GENERATED_PDF_UPLOADS", "1")
+    fe = tmp_path / "FE"
+    root = fe / uploads.SHARED_SUBDIR
+    root.mkdir(parents=True, exist_ok=True)
+    shared = root if matching else tmp_path / "wrong"
+    shared.mkdir(exist_ok=True)
+    return uploads.save_generated_pdf(subject, "ucni-list", base64.b64encode(pdf).decode(),
+                                      fe, shared_output=shared, output_root=tmp_path / "off")
+
+
+@pytest.mark.parametrize("subject", sorted(uploads.COURSES))
+def test_shared_directory_creates_course_and_saves_pdf(tmp_path, monkeypatch, pdf, subject):
+    first = shared_call(tmp_path, monkeypatch, pdf, subject)
+    second = shared_call(tmp_path, monkeypatch, pdf, subject)
+    assert first["saved"] and second["duplicate"]
+    assert first["path"] == second["path"]
+    target = tmp_path / "FE" / first["path"]
+    assert target.parent.name == subject
+    assert target.read_bytes() == pdf
+
+
+def test_wrong_shared_directory_is_not_used(tmp_path, monkeypatch, pdf):
+    response = shared_call(tmp_path, monkeypatch, pdf, "01_MAT", matching=False)
+    assert response["error"] == "not_configured"
+    assert not list((tmp_path / "wrong").iterdir())
+
+
+def test_shared_subject_folder_must_be_directory(tmp_path, monkeypatch, pdf):
+    generated = tmp_path / "FE" / uploads.SHARED_SUBDIR
+    generated.mkdir(parents=True)
+    (generated / "01_MAT").write_text("obstoječa datoteka")
+    response = shared_call(tmp_path, monkeypatch, pdf, "01_MAT")
+    assert response["error"] == "not_configured"
+    assert (generated / "01_MAT").read_text() == "obstoječa datoteka"

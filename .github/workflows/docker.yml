@@ -33,7 +33,7 @@ jobs:
     if: >-
       github.event_name == 'push' &&
       (startsWith(github.ref, 'refs/tags/v') ||
-       (github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release FE Gradiva 1.4.0'))
+       (github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release FE Gradiva 1.4.1'))
     permissions:
       contents: write
       packages: write
@@ -53,7 +53,7 @@ jobs:
           flavor: latest=false
           tags: |
             type=semver,pattern={{version}}
-            type=raw,value=1.4.0,enable=${{ github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release FE Gradiva 1.4.0' }}
+            type=raw,value=1.4.1,enable=${{ github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release FE Gradiva 1.4.1' }}
       - uses: docker/build-push-action@v6
         with:
           context: .
@@ -69,7 +69,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          docker buildx imagetools inspect ghcr.io/lukacek/fe-chatgpt:1.4.0
-          if ! gh release view v1.4.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create v1.4.0 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "FE Gradiva 1.4.0" --notes "Optional generated study PDF uploads to four scoped course folders. Existing FE files remain read-only. No automatic TrueNAS update."
+          docker buildx imagetools inspect ghcr.io/lukacek/fe-chatgpt:1.4.1
+          if ! gh release view v1.4.1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create v1.4.1 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "FE Gradiva 1.4.1" --notes "One opt-in read-write mount for generated study PDFs; course folders are created as needed. Existing FE files remain read-only. No automatic TrueNAS update."
           fi
